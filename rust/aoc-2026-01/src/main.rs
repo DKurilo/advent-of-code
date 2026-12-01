@@ -14,16 +14,16 @@ where
     io::Result::Ok(io::BufReader::new(file).lines())
 }
 
-fn part1(xs: Vec<i64>) -> i64 {
-    let mut m: HashMap<&i64, i64> = HashMap::new();
+fn common_solution<T: Ord>(p: fn(i32) -> T, xs: Vec<i32>) -> i32 {
+    let mut m: HashMap<&i32, i32> = HashMap::new();
     for x in &xs {
         match m.get(x) {
             Some(n) => m.insert(x, n + 1),
             _ => m.insert(x, 1),
         };
     }
-    let mut pairs: Vec<(&i64, i64)> = m.into_iter().collect();
-    pairs.sort_by_key(|x| Reverse(x.1));
+    let mut pairs: Vec<(&i32, i32)> = m.into_iter().collect();
+    pairs.sort_unstable_by_key(|x| p(x.1));
     pairs
         .iter()
         .take(3)
@@ -33,23 +33,12 @@ fn part1(xs: Vec<i64>) -> i64 {
         .product()
 }
 
-fn part2(xs: Vec<i64>) -> i64 {
-    let mut m: HashMap<&i64, i64> = HashMap::new();
-    for x in &xs {
-        match m.get(x) {
-            Some(n) => m.insert(x, n + 1),
-            _ => m.insert(x, 1),
-        };
-    }
-    let mut pairs: Vec<(&i64, i64)> = m.into_iter().collect();
-    pairs.sort_by_key(|x| x.1);
-    pairs
-        .iter()
-        .take(3)
-        .into_iter()
-        .map(|x| x.0)
-        .into_iter()
-        .product()
+fn part1(xs: Vec<i32>) -> i32 {
+    common_solution(Reverse, xs)
+}
+
+fn part2(xs: Vec<i32>) -> i32 {
+    common_solution(|x| x, xs)
 }
 
 fn main() {
@@ -64,13 +53,13 @@ fn main() {
         .map(|lines: Vec<String>| {
             lines
                 .iter()
-                .map(|s| match s.parse::<i64>() {
+                .map(|s| match s.parse::<i32>() {
                     Result::Ok(x) => x,
                     _ => 0,
                 })
-                .collect::<Vec<i64>>()
+                .collect::<Vec<i32>>()
         })
-        .map(|xs: Vec<i64>| (part1(xs.clone()), part2(xs)));
+        .map(|xs: Vec<i32>| (part1(xs.clone()), part2(xs)));
 
     match result {
         io::Result::Ok((x, y)) => println!("{x} - {y}"),
