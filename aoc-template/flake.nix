@@ -1,8 +1,12 @@
 {
   description = "PKGNAME";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-  inputs.flake-utils.url = "github:numtide/flake-utils";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-26.05-darwin";
+    nix-darwin.url = "github:nix-darwin/nix-darwin/nix-darwin-26.05";
+    nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
+    flake-utils.url = "github:numtide/flake-utils";
+  };
 
   outputs = inputs:
     let
@@ -35,5 +39,5 @@
           defaultPackage = pkgs.PKGNAME;
         };
     in
-    { inherit overlay; } // inputs.flake-utils.lib.eachDefaultSystem perSystem;
+    { inherit overlay; } // inputs.flake-utils.lib.eachSystem inputs.flake-utils.lib.allSystems perSystem;
 }
