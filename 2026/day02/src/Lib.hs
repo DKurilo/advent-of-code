@@ -26,7 +26,12 @@ part1Solution :: [Int] -> Int
 part1Solution xs = sum . zipWith distance (0 : xs) $ xs
 
 part2Solution :: [Int] -> Int
-part2Solution xs = part1Solution . reverse . (\(ys, _, _) -> ys) . foldl' (\acc _ -> next acc) ([], xs, 0) $ xs
+part2Solution xs =
+    part1Solution
+        . reverse
+        . (\(ys, _, _) -> ys)
+        . foldl' (\acc _ -> next acc) ([], xs, 0)
+        $ xs
   where
     next :: ([Int], [Int], Int) -> ([Int], [Int], Int)
     next (newpr, ys, x) = (y : newpr, delete y ys, y)
