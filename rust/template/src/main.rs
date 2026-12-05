@@ -38,7 +38,7 @@ fn main() {
                 .unwrap_or_else(|| String::from("./input")),
         )
         .map(|input_path| read_lines(input_path))
-        .map(|lines: Vec<String>| (part1(lines.clone()), part2(lines)))
+        .map(|lines| (part1(lines.clone()), part2(lines)))
         .unwrap(),
     );
 }

@@ -22,7 +22,7 @@ tryInfer cs n =
         | c' == '?' = Just $ take j cs' <> [c] <> drop (j + 1) cs'
         | otherwise = Nothing
       where
-        j = i `mod` (length cs')
+        j = i `mod` length cs'
         c' = cs' !! j
 
 shortestPattern :: String -> String
