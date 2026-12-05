@@ -6,8 +6,8 @@ import System.Environment (getArgs)
 
 main :: IO ()
 main = do
-  xs <- getArgs >>= (fmap lines . readFile . fromMaybe "./input" . listToMaybe)
-  putStrLn "Part 1"
-  print . part1Solution $ xs
-  putStrLn "Part 2"
-  print . part2Solution $ xs
+    xs <- getArgs >>= (fmap (read . head . lines) . readFile . fromMaybe "./input" . listToMaybe)
+    putStrLn "Part 1"
+    print . part1Solution $ xs
+    putStrLn "Part 2"
+    print . part2Solution $ xs

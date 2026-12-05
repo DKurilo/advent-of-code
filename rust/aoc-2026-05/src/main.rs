@@ -109,12 +109,10 @@ fn apply_button(x: &i32, b: &Button) -> i32 {
             .unwrap(),
         Button::Oct() => format!("{x:o}").parse().unwrap(),
         Button::Bksp() => {
-            let mut s = x.to_string();
-            if s.len() <= 1 {
+            if *x < 10 {
                 0
             } else {
-                s.pop();
-                s.parse().unwrap()
+                x / 10
             }
         }
     }
