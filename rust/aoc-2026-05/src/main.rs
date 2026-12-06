@@ -156,6 +156,13 @@ fn any_buttons_value_sum(bs: Vec<Button>, x: i32, n: i32) -> HashSet<i32> {
 }
 
 fn part2(bs: Vec<Button>) -> i32 {
+    let q = vec![1, 2, 3]
+        .iter()
+        .collect::<Vec<&i32>>()
+        .iter()
+        .collect::<Vec<&&i32>>()
+        .iter()
+        .map(|x| x * 2);
     any_buttons_value_sum(bs, 0, 9999).iter().sum()
 }
 

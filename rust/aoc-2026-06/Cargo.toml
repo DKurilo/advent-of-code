@@ -1,0 +1,11 @@
+[package]
+name = "aoc-2026-06"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+faer = "0.24.4"
+itertools = "0.15.0"
+ndarray = "0.17.2"
+ndarray-linalg = "0.18.1"
+pest = "2.9.7"
