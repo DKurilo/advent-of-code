@@ -1,0 +1,440 @@
+use core::fmt;
+use nom::Parser;
+use nom::{
+    branch::alt, bytes::complete::tag, character::complete::alpha1, character::complete::i32,
+    combinator::map, sequence::pair, sequence::preceded, IResult,
+};
+use std::collections::{HashMap, HashSet};
+use std::env;
+use std::fmt::Display;
+use std::fs;
+use std::path;
+
+#[derive(Eq, PartialOrd, Ord, Debug, PartialEq, Clone, Hash)]
+enum Instr {
+    Is(String, i32, i32),
+    From(String, i32, i32, String),
+    Between(String, String, String),
+}
+
+impl fmt::Display for Instr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Instr::Is(name, x, y) => write!(f, "{0} is at {1},{2}", name, x, y),
+            Instr::From(n1, x, y, n2) => write!(f, "{0} is {1:+},{2:+} from {3}", n1, x, y, n2),
+            Instr::Between(n1, n2, n3) => write!(f, "{0} is between {1} and {2}", n1, n2, n3),
+        }
+    }
+}
+
+fn instr_defines(i: Instr) -> String {
+    match i {
+        Instr::Is(n, _, _) => n,
+        Instr::From(n, _, _, _) => n,
+        Instr::Between(n, _, _) => n,
+    }
+}
+
+fn instr_knows(i: Instr) -> Vec<String> {
+    match i {
+        Instr::Is(n, _, _) => vec![n],
+        Instr::From(n, _, _, n1) => vec![n, n1],
+        Instr::Between(n, n1, n2) => vec![n, n1, n2],
+    }
+}
+
+fn instr_is_is(i: Instr) -> bool {
+    match i {
+        Instr::Is(n, _, _) => true,
+        _ => false,
+    }
+}
+
+fn parse_name(input: &str) -> IResult<&str, String> {
+    map(alpha1, |cs: &str| cs.to_string()).parse(input)
+}
+
+fn parse_is(input: &str) -> IResult<&str, Instr> {
+    map(
+        pair(
+            parse_name,
+            pair(preceded(tag(" is at "), i32), preceded(tag(","), i32)),
+        ),
+        |(name, (x, y))| Instr::Is(name, x, y),
+    )
+    .parse(input)
+}
+
+fn parse_from(input: &str) -> IResult<&str, Instr> {
+    map(
+        pair(
+            parse_name,
+            pair(
+                preceded(tag(" is "), i32),
+                pair(preceded(tag(","), i32), preceded(tag(" from "), parse_name)),
+            ),
+        ),
+        |(name, (x, (y, from_name)))| Instr::From(name, x, y, from_name),
+    )
+    .parse(input)
+}
+
+fn parse_between(input: &str) -> IResult<&str, Instr> {
+    map(
+        pair(
+            parse_name,
+            pair(
+                preceded(tag(" is between "), parse_name),
+                preceded(tag(" and "), parse_name),
+            ),
+        ),
+        |(name, (o1, o2))| Instr::Between(name, o1, o2),
+    )
+    .parse(input)
+}
+
+fn parse_instruction(input: &str) -> IResult<&str, Instr> {
+    alt((parse_between, parse_is, parse_from)).parse(input)
+}
+
+fn read_lines<P>(filename: P) -> (HashMap<String, (i32, i32)>, Vec<Instr>)
+where
+    P: AsRef<path::Path>,
+{
+    let mut is: Vec<Instr> = fs::read_to_string(filename)
+        .unwrap_or(String::from(""))
+        .lines()
+        .map(|x| parse_instruction(x).unwrap().1)
+        .collect();
+    let mut is_map: HashMap<String, (i32, i32)> = HashMap::new();
+    let mut done = false;
+    for i in is.clone() {
+        match i {
+            Instr::Between(ni, n1i, n2i) => {
+                for j in is.clone() {
+                    match j {
+                        Instr::Between(nj, n1j, n2j) => {
+                            if (n1i == n1j
+                                || is_map.get(&n1i) == is_map.get(&n1j)
+                                    && is_map.get(&n1i).is_some())
+                                && (n2i == n2j
+                                    || is_map.get(&n2i) == is_map.get(&n2j)
+                                        && is_map.get(&n2i).is_some())
+                                && ni != nj
+                            {
+                                is.push(Instr::From(ni.clone(), 0, 0, nj.clone()));
+                            }
+                            if (ni == nj
+                                || is_map.get(&ni) == is_map.get(&nj) && is_map.get(&ni).is_some())
+                                && (n1i == n1j
+                                    || is_map.get(&n1i) == is_map.get(&n1j)
+                                        && is_map.get(&n1i).is_some())
+                                && n2i != n2j
+                            {
+                                is.push(Instr::From(n2i.clone(), 0, 0, n2j.clone()));
+                            }
+                            if (ni == nj
+                                || is_map.get(&ni) == is_map.get(&nj) && is_map.get(&ni).is_some())
+                                && (n2i == n2j
+                                    || is_map.get(&n2i) == is_map.get(&n2j)
+                                        && is_map.get(&n2i).is_some())
+                                && n1i != n1j
+                            {
+                                is.push(Instr::From(n1i.clone(), 0, 0, n1j.clone()));
+                            }
+                            if (n1i == n2j
+                                || is_map.get(&n1i) == is_map.get(&n2j)
+                                    && is_map.get(&n1i).is_some())
+                                && (n2i == n1j
+                                    || is_map.get(&n2i) == is_map.get(&n1j)
+                                        && is_map.get(&n2i).is_some())
+                                && ni != nj
+                            {
+                                is.push(Instr::From(ni.clone(), 0, 0, nj.clone()));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Instr::From(n1i, dxi, dyi, n2i) => {
+                for j in is.clone() {
+                    match j {
+                        Instr::From(n1j, dxj, dyj, n2j) => {
+                            if (n2i == n2j
+                                || is_map.get(&n2i) == is_map.get(&n2j)
+                                    && is_map.get(&n2i).is_some())
+                                && dxi == dxj
+                                && dyi == dyj
+                                && n1i != n1j
+                            {
+                                is.push(Instr::From(n1i.clone(), 0, 0, n1j.clone()));
+                            }
+                            if (n1i == n1j
+                                || is_map.get(&n1i) == is_map.get(&n1j)
+                                    && is_map.get(&n1i).is_some())
+                                && dxi == dxj
+                                && dyi == dyj
+                                && n2i != n2j
+                            {
+                                is.push(Instr::From(n2i.clone(), 0, 0, n2j.clone()));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+        while !done && is.len() > 0 {
+            done = true;
+        }
+        let mut j = 0;
+        while j < is.len() {
+            match is[j].clone() {
+                Instr::Is(n, x, y) => {
+                    // println!("add Is for {0}", n.clone());
+                    if is_map.contains_key(&n) && is_map.get(&n).unwrap() != &(x, y) {
+                        println!(
+                            "conflict in Is while writing {0}, {1},{2} to places, the current value is {3:#?}",
+                            n,
+                            x,
+                            y,
+                            is_map.get(&n).unwrap()
+                        );
+                    }
+                    is_map.insert(n, (x, y));
+                    done = false;
+                    is.remove(j);
+                }
+                Instr::From(n, dx, dy, n2) => {
+                    if is_map.contains_key(&n) {
+                        // println!("add reverse From for {0} {1}", n.clone(), n2.clone());
+                        let (x, y) = is_map.get(&n).unwrap();
+                        if is_map.contains_key(&n2) && is_map.get(&n2).unwrap() != &(x - dx, y - dy)
+                        {
+                            println!(
+                                "conflict in From while writing {0}, {1},{2} to places, the current value is {3:#?}",
+                                n2,
+                                x - dx,
+                                y - dy,
+                                is_map.get(&n2).unwrap()
+                            );
+                        }
+                        is_map.insert(n2, (x - dx, y - dy));
+                        done = false;
+                        is.remove(j);
+                    } else if is_map.contains_key(&n2) {
+                        // println!("add From for {0} {1}", n.clone(), n2.clone());
+                        let (x, y) = is_map.get(&n2).unwrap();
+                        if is_map.contains_key(&n) && is_map.get(&n).unwrap() != &(x - dx, y - dy) {
+                            println!(
+                                "conflict in From while writing {0}, {1},{2} to places, the current value is {3:#?}",
+                                n,
+                                x - dx,
+                                y - dy,
+                                is_map.get(&n).unwrap()
+                            );
+                        }
+                        is_map.insert(n, (x + dx, y + dy));
+                        done = false;
+                        is.remove(j);
+                    } else {
+                        j += 1;
+                    }
+                }
+                Instr::Between(n, n1, n2) => {
+                    if is_map.contains_key(&n1) && is_map.contains_key(&n2) {
+                        // println!(
+                        //     "add Between for {0} {1} {2}",
+                        //     n.clone(),
+                        //     n1.clone(),
+                        //     n2.clone()
+                        // );
+                        let (x1, y1) = is_map.get(&n1).unwrap();
+                        let (x2, y2) = is_map.get(&n2).unwrap();
+                        if is_map.contains_key(&n)
+                            && is_map.get(&n).unwrap() != &((x1 + x2) / 2, (y1 + y2) / 2)
+                        {
+                            println!(
+                                "conflict in Between while writing {0}, {1},{2} to places, the current value is {3:#?}",
+                                n,
+                                (x1 + x2) / 2,
+                                (y1 + y2) / 2,
+                                is_map.get(&n).unwrap()
+                            );
+                        }
+                        is_map.insert(n, ((x1 + x2) / 2, (y1 + y2) / 2));
+                        done = false;
+                        is.remove(j);
+                    } else if is_map.contains_key(&n) && is_map.contains_key(&n1) {
+                        // println!(
+                        //     "add (n-n1) Between for {0} {1} {2}",
+                        //     n.clone(),
+                        //     n1.clone(),
+                        //     n2.clone()
+                        // );
+                        let (x, y) = is_map.get(&n).unwrap();
+                        let (x1, y1) = is_map.get(&n1).unwrap();
+                        if is_map.contains_key(&n2)
+                            && is_map.get(&n2).unwrap() != &(2 * x - x1, 2 * y - y1)
+                        {
+                            println!(
+                                "conflict in Between while writing {0}, {1},{2} to places, the current value is {3:#?}",
+                                n2,
+                                2 * x - x1,
+                                2 * y - y1,
+                                is_map.get(&n2).unwrap()
+                            );
+                        }
+                        is_map.insert(n2, (2 * x - x1, 2 * y - y1));
+                        done = false;
+                        is.remove(j);
+                    } else if is_map.contains_key(&n) && is_map.contains_key(&n2) {
+                        // println!(
+                        //     "add (n-n2) Between for {0} {1} {2}",
+                        //     n.clone(),
+                        //     n1.clone(),
+                        //     n2.clone()
+                        // );
+                        let (x, y) = is_map.get(&n).unwrap();
+                        let (x2, y2) = is_map.get(&n2).unwrap();
+                        if is_map.contains_key(&n1)
+                            && is_map.get(&n1).unwrap() != &(2 * x - x2, 2 * y - y2)
+                        {
+                            println!(
+                                "conflict in Between while writing {0}, {1},{2} to places, the current value is {3:#?}",
+                                n1,
+                                2 * x - x2,
+                                2 * y - y2,
+                                is_map.get(&n1).unwrap()
+                            );
+                        }
+                        is_map.insert(n1, (2 * x - x2, 2 * y - y2));
+                        done = false;
+                        is.remove(j);
+                    } else {
+                        j += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // println!("left instructions {0}", is.len());
+
+    (is_map, is)
+}
+
+fn get_from_instrs(
+    is: HashMap<String, Instr>,
+    name: String,
+) -> ((i32, i32), HashMap<String, Instr>) {
+    let i = is.get(&name.clone()).unwrap();
+
+    match i {
+        Instr::Is(_, x, y) => ((x.clone(), y.clone()), is),
+        Instr::From(_, dx, dy, n) => {
+            let ((x, y), mut is_new) = get_from_instrs(is.clone(), n.clone());
+            let x_new = x + dx;
+            let y_new = y + dy;
+            let new_instr = Instr::Is(name.clone(), x_new, y_new);
+            is_new.insert(name.clone(), new_instr);
+            ((x_new, y_new), is_new)
+        }
+        Instr::Between(_, o1, o2) => {
+            let ((x1, y1), is_new1) = get_from_instrs(is.clone(), o1.clone());
+            let ((x2, y2), mut is_new2) = get_from_instrs(is_new1, o2.clone());
+            let x_new = (x1 + x2) / 2;
+            let y_new = (y1 + y2) / 2;
+            let new_instr = Instr::Is(name.clone(), x_new, y_new);
+            is_new2.insert(name.clone(), new_instr);
+            ((x_new, y_new), is_new2)
+        }
+    }
+}
+
+fn part1((is_map, is): (HashMap<String, (i32, i32)>, Vec<Instr>)) -> String {
+    let (x, y) = is_map.get("SHOVEL").unwrap();
+    format!("{},{}", x, y)
+}
+
+fn part2((is_map, is): (HashMap<String, (i32, i32)>, Vec<Instr>)) -> String {
+    let answer = is_map.get("X");
+    if answer.is_some() {
+        let (x, y) = answer.unwrap();
+        format!("{},{}", x, y)
+    } else {
+        let mut related_known_places: HashMap<String, (i32, i32)> = HashMap::new();
+        let mut related_all_places: HashSet<String> = HashSet::new();
+        let mut related_instr: HashSet<Instr> = HashSet::new();
+        let mut front: Vec<String> = vec!["X".to_string()];
+        while front.len() > 0 {
+            let mut new_front: Vec<String> = Vec::new();
+            for place in front.clone() {
+                if is_map.contains_key(&place.clone()) {
+                    related_known_places.insert(place.clone(), is_map.get(&place).unwrap().clone());
+                }
+                related_all_places.insert(place);
+            }
+            for i in is.clone() {
+                let new_places = instr_knows(i.clone());
+                if new_places
+                    .iter()
+                    .any(|pl| front.clone().iter().any(|pl1| pl == pl1))
+                {
+                    related_instr.insert(i.clone());
+                    for new_pl in new_places
+                        .iter()
+                        .filter(|&p| !related_all_places.contains(p))
+                    {
+                        new_front.push(new_pl.clone());
+                    }
+                }
+            }
+            front = new_front;
+        }
+        println!(
+            "Related known places:\n{0}\n\nRelated instructions:\n{1}\n\nRelated unknown places:\n{2}",
+            related_known_places
+                .iter()
+                .map(|pl| format!("{0} is at {1},{2}", pl.0, pl.1.clone().0, pl.1.clone().1))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            related_instr
+                .iter()
+                .map(|i| i.to_string())
+                .collect::<Vec<String>>()
+                .join("\n"),
+            related_all_places
+                .difference(
+                    &related_known_places
+                        .clone()
+                        .keys()
+                        .map(|n| n.clone())
+                        .collect::<HashSet<String>>()
+                )
+                .map(|pl| pl.clone())
+                .collect::<Vec<String>>()
+                .join(",")
+        );
+        "I don't know!".to_string()
+    }
+}
+
+fn print_result<T: Display, U: Display>(x: (T, U)) {
+    println!("{0} - {1}", x.0, x.1);
+}
+
+fn main() {
+    print_result(
+        path::absolute(
+            env::args()
+                .nth(1)
+                .unwrap_or_else(|| String::from("./input")),
+        )
+        .map(|input_path| read_lines(input_path))
+        .map(|lines| (part1(lines.clone()), part2(lines)))
+        .unwrap(),
+    );
+}
