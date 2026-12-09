@@ -1,7 +1,7 @@
 use core::fmt;
 use nom::Parser;
 use nom::{
-    branch::alt, bytes::complete::tag, character::complete::alpha1, character::complete::i64,
+    branch::alt, bytes::complete::tag, character::complete::alpha1, character::complete::i32,
     combinator::map, sequence::pair, sequence::preceded, IResult,
 };
 use std::collections::HashMap;
@@ -12,8 +12,8 @@ use std::path;
 
 #[derive(Eq, PartialOrd, Ord, Debug, PartialEq, Clone, Hash)]
 enum Instr {
-    Is(String, i64, i64),
-    From(String, i64, i64, String),
+    Is(String, i32, i32),
+    From(String, i32, i32, String),
     Between(String, String, String),
 }
 
@@ -43,7 +43,7 @@ fn parse_is(input: &str) -> IResult<&str, Instr> {
     map(
         pair(
             parse_name,
-            pair(preceded(tag(" is at "), i64), preceded(tag(","), i64)),
+            pair(preceded(tag(" is at "), i32), preceded(tag(","), i32)),
         ),
         |(name, (x, y))| Instr::Is(name, x, y),
     )
@@ -55,8 +55,8 @@ fn parse_from(input: &str) -> IResult<&str, Instr> {
         pair(
             parse_name,
             pair(
-                preceded(tag(" is "), i64),
-                pair(preceded(tag(","), i64), preceded(tag(" from "), parse_name)),
+                preceded(tag(" is "), i32),
+                pair(preceded(tag(","), i32), preceded(tag(" from "), parse_name)),
             ),
         ),
         |(name, (x, (y, from_name)))| Instr::From(name, x, y, from_name),
@@ -96,7 +96,7 @@ where
 fn prepare_input(
     is: Vec<Instr>,
     place_name: String,
-) -> (HashMap<String, usize>, Vec<Vec<i64>>, Vec<(i64, i64)>) {
+) -> (HashMap<String, usize>, Vec<Vec<i32>>, Vec<(i32, i32)>) {
     let mut ks_names: Vec<String> = is
         .clone()
         .iter()
@@ -112,11 +112,11 @@ fn prepare_input(
         .enumerate()
         .map(|(j, name)| (name.clone(), j))
         .collect();
-    let mut mat: Vec<Vec<i64>> = Vec::new();
-    let mut vals: Vec<(i64, i64)> = Vec::new();
+    let mut mat: Vec<Vec<i32>> = Vec::new();
+    let mut vals: Vec<(i32, i32)> = Vec::new();
 
     for i in is {
-        let mut row: Vec<i64> = vec![0; ks.len()];
+        let mut row: Vec<i32> = vec![0; ks.len()];
         match i {
             Instr::Is(name, x, y) => {
                 let j = ks.get(&name).unwrap().clone();
@@ -152,7 +152,7 @@ fn prepare_input(
     (ks, mat, vals)
 }
 
-fn eliminate(mat: &mut Vec<Vec<i64>>, vals: &mut Vec<(i64, i64)>) -> () {
+fn eliminate(mat: &mut Vec<Vec<i32>>, vals: &mut Vec<(i32, i32)>) -> () {
     let mut h: usize = 0;
     let mut k: usize = 0;
     let m = mat.len();
@@ -191,7 +191,7 @@ fn eliminate(mat: &mut Vec<Vec<i64>>, vals: &mut Vec<(i64, i64)>) -> () {
     }
 }
 
-fn prepare_first_row(mat: &mut Vec<Vec<i64>>, vals: &mut Vec<(i64, i64)>) -> () {
+fn prepare_first_row(mat: &mut Vec<Vec<i32>>, vals: &mut Vec<(i32, i32)>) -> () {
     let m = mat.len();
     let n = mat[0].len();
     let mut h: usize = 1;
@@ -223,7 +223,7 @@ fn prepare_first_row(mat: &mut Vec<Vec<i64>>, vals: &mut Vec<(i64, i64)>) -> () 
     }
 }
 
-fn gcd(mut n: i64, mut m: i64) -> i64 {
+fn gcd(mut n: i32, mut m: i32) -> i32 {
     assert!(n != 0 && m != 0);
     while m != 0 {
         if m < n {
@@ -235,7 +235,7 @@ fn gcd(mut n: i64, mut m: i64) -> i64 {
 }
 
 fn get_answer(place: &str, is: Vec<Instr>) -> String {
-    let (ks, mat, vals): (HashMap<String, usize>, Vec<Vec<i64>>, Vec<(i64, i64)>) =
+    let (ks, mat, vals): (HashMap<String, usize>, Vec<Vec<i32>>, Vec<(i32, i32)>) =
         prepare_input(is, place.to_string());
     // println!("{0:#?}\n{1:#?}\n{2:#?}", ks, mat, vals);
     let i = ks.get(place).unwrap().clone();
@@ -251,11 +251,7 @@ fn get_answer(place: &str, is: Vec<Instr>) -> String {
         .next()
         .unwrap()
         .0;
-    let f: i64 = mat[k][i];
-    println!(
-        "WTF {0} {1} {2}, {3}, {4}",
-        k, i, mat[k][i], vals[k].0, vals[k].1
-    );
+    let f: i32 = mat[k][i];
     let (x, y) = vals[k];
     format!("{},{}", x / f, y / f)
 }
