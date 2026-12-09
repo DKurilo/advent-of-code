@@ -1,7 +1,7 @@
 module Main where
 
 import Data.Maybe (fromMaybe, listToMaybe)
-import Lib (part1Solution, part2Solution)
+import Lib (part1Solution, part2Solution, readManual)
 import System.Environment (getArgs)
 
 main :: IO ()
