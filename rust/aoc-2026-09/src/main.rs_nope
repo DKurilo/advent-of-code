@@ -1,0 +1,649 @@
+use std::collections::HashMap;
+use std::collections::HashSet;
+use std::env;
+use std::fmt::Display;
+use std::fs;
+use std::path;
+
+fn read_pcb<P>(filename: P) -> Vec<Vec<char>>
+where
+    P: AsRef<path::Path>,
+{
+    fs::read_to_string(filename)
+        .unwrap_or(String::from(""))
+        .lines()
+        .map(|x| x.chars().collect())
+        .collect()
+}
+
+fn time_to_print(pcb: &Vec<Vec<char>>) -> i64 {
+    let mut time = 0;
+    for j in 0..pcb.len() {
+        let row = &pcb[j];
+        for i in 0..row.len() {
+            time += (j + 1 + i * 1000)
+                * match row[i] {
+                    '|' => 2,
+                    '-' => 3,
+                    'F' => 5,
+                    '7' => 7,
+                    'L' => 11,
+                    'J' => 13,
+                    _ => 0,
+                }
+        }
+    }
+    time as i64
+}
+
+fn deduce(pcb: &mut Vec<Vec<char>>) -> () {
+    let mut done = false;
+    while !done {
+        done = true;
+        for j in 0..pcb.len() {
+            for i in 0..pcb[j].len() {
+                if pcb[j][i] != '.' {
+                    continue;
+                }
+                let mut possible: HashSet<char> = HashSet::from(['|', '-', 'F', '7', 'L', 'J']);
+                if j == 0
+                    || pcb[j - 1][i] == '#'
+                    || pcb[j - 1][i] == '-'
+                    || pcb[j - 1][i] == 'L'
+                    || pcb[j - 1][i] == 'J'
+                {
+                    possible.remove(&'|');
+                    possible.remove(&'L');
+                    possible.remove(&'J');
+                }
+                if j == pcb.len() - 1
+                    || pcb[j + 1][i] == '#'
+                    || pcb[j + 1][i] == '-'
+                    || pcb[j + 1][i] == 'F'
+                    || pcb[j + 1][i] == '7'
+                {
+                    possible.remove(&'|');
+                    possible.remove(&'F');
+                    possible.remove(&'7');
+                }
+                if i == 0
+                    || pcb[j][i - 1] == '#'
+                    || pcb[j][i - 1] == '|'
+                    || pcb[j][i - 1] == '7'
+                    || pcb[j][i - 1] == 'J'
+                {
+                    possible.remove(&'-');
+                    possible.remove(&'7');
+                    possible.remove(&'J');
+                }
+                if i == pcb[j].len() - 1
+                    || pcb[j][i + 1] == '#'
+                    || pcb[j][i + 1] == '|'
+                    || pcb[j][i + 1] == 'F'
+                    || pcb[j][i + 1] == 'L'
+                {
+                    possible.remove(&'-');
+                    possible.remove(&'F');
+                    possible.remove(&'L');
+                }
+                if i > 0 && (pcb[j][i - 1] == 'F' || pcb[j][i - 1] == 'L' || pcb[j][i - 1] == '-') {
+                    possible.remove(&'|');
+                    possible.remove(&'F');
+                    possible.remove(&'L');
+                }
+                if i < pcb[j].len() - 1
+                    && (pcb[j][i + 1] == '7' || pcb[j][i + 1] == 'J' || pcb[j][i + 1] == '-')
+                {
+                    possible.remove(&'|');
+                    possible.remove(&'7');
+                    possible.remove(&'J');
+                }
+                if j > 0 && (pcb[j - 1][i] == 'F' || pcb[j - 1][i] == '7' || pcb[j - 1][i] == '|') {
+                    possible.remove(&'-');
+                    possible.remove(&'F');
+                    possible.remove(&'7');
+                }
+                if j < pcb.len() - 1
+                    && (pcb[j + 1][i] == 'L' || pcb[j + 1][i] == 'J' || pcb[j + 1][i] == '|')
+                {
+                    possible.remove(&'-');
+                    possible.remove(&'L');
+                    possible.remove(&'J');
+                }
+                if possible.len() == 1 {
+                    pcb[j][i] = possible.iter().next().unwrap().clone();
+                    done = false;
+                }
+            }
+        }
+    }
+}
+
+fn is_valid_place(pcb: &Vec<Vec<char>>, (i, j): (i32, i32), c: char) -> bool {
+    let opened_from_up: bool =
+        j > 0 && !vec!['#', 'J', '-', 'L'].contains(&pcb[(j - 1) as usize][i as usize]);
+    let opened_from_down: bool = j < ((pcb.len() - 1) as i32)
+        && !vec!['#', '7', '-', 'F'].contains(&pcb[(j + 1) as usize][i as usize]);
+    let opened_from_right: bool = i < ((pcb[0].len() - 1) as i32)
+        && !vec!['#', 'L', '|', 'F'].contains(&pcb[j as usize][(i + 1) as usize]);
+    let opened_from_left: bool =
+        i > 0 && !vec!['#', 'J', '|', '7'].contains(&pcb[j as usize][(i - 1) as usize]);
+    let closed_from_up: bool =
+        j == 0 || !vec!['7', '|', 'F'].contains(&pcb[(j - 1) as usize][i as usize]);
+    let closed_from_down: bool = j == ((pcb.len() - 1) as i32)
+        || !vec!['J', '|', 'L'].contains(&pcb[(j + 1) as usize][i as usize]);
+    let closed_from_right: bool = i == ((pcb[0].len() - 1) as i32)
+        || !vec!['J', '-', '7'].contains(&pcb[j as usize][(i + 1) as usize]);
+    let closed_from_left: bool =
+        i == 0 || !vec!['L', '-', 'F'].contains(&pcb[j as usize][(i - 1) as usize]);
+    match c {
+        '|' => opened_from_up && opened_from_down && closed_from_left && closed_from_right,
+        '-' => opened_from_left && opened_from_right && closed_from_up && closed_from_down,
+        'F' => opened_from_right && opened_from_down && closed_from_up && closed_from_left,
+        '7' => opened_from_left && opened_from_down && closed_from_up && closed_from_right,
+        'L' => opened_from_right && opened_from_up && closed_from_down && closed_from_left,
+        'J' => opened_from_left && opened_from_up && closed_from_down && closed_from_right,
+        _ => false,
+    }
+}
+
+fn has_errors(pcb: &Vec<Vec<char>>) -> bool {
+    for j in 0..pcb.len() {
+        for i in 0..pcb[j].len() {
+            if pcb[j][i] == '.'
+                && (i > 0 && pcb[j][i - 1] != '.')
+                && (i < pcb[j].len() - 1 && pcb[j][i + 1] != '.')
+                && (j > 0 && pcb[j - 1][i] != '.')
+                && (j < pcb.len() - 1 && pcb[j + 1][i] != '.')
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+fn build_single_loop(pcb: &mut Vec<Vec<char>>) -> () {
+    let mut max_size_so_far = 0;
+    let loop_len = pcb
+        .clone()
+        .iter()
+        .map(|cs| cs.iter().filter(|&&c| c != '#').count() as i32)
+        .sum();
+    let mut forks: Vec<((i32, i32), (i32, i32), Vec<char>, Vec<Vec<char>>)> = Vec::new();
+    let mut cur: (i32, i32) = (0, 0);
+    let mut from: (i32, i32) = (0, 1);
+    let mut visited_continously: i32 = 0;
+    let mut continous_run = false;
+    while visited_continously < loop_len {
+        // std::fs::write("input-test2", show_pcb(pcb));
+        if visited_continously > max_size_so_far {
+            max_size_so_far = visited_continously;
+            // println!(
+            //     "visited {0} from {1}, forks: {2}, current: ({3},{4})",
+            //     visited_continously,
+            //     loop_len,
+            //     forks.len(),
+            //     cur.0,
+            //     cur.1
+            // );
+            std::fs::write("input-test2", show_pcb(pcb));
+        }
+        // println!(
+        //     "visited: {0} from {1}, forks: {2}\n{3}\n\n",
+        //     visited_continously,
+        //     loop_len,
+        //     forks.len(),
+        //     show_pcb(pcb)
+        // );
+        if cur == (0, 1) {
+            if continous_run && visited_continously < loop_len || has_errors(pcb) {
+                let mut restored = false;
+                while !restored {
+                    let (rest_cur, rest_from, possible, saved_pcb) = forks.pop().unwrap();
+                    if possible.len() > 0 {
+                        let mut new_possible = possible.clone();
+                        let cell = new_possible.pop().unwrap();
+                        for m in 0..pcb.len() {
+                            for n in 0..pcb[0].len() {
+                                pcb[m][n] = saved_pcb[m][n];
+                            }
+                        }
+                        pcb[rest_cur.1 as usize][rest_cur.0 as usize] = cell;
+                        deduce(pcb);
+                        from = rest_from;
+                        cur = rest_cur;
+                        forks.push((cur, from, new_possible, saved_pcb));
+                        if !has_errors(pcb) {
+                            restored = true;
+                        }
+                    }
+                }
+                visited_continously = 0;
+                continous_run = false;
+                continue;
+            }
+            continous_run = true;
+            visited_continously = 0;
+        }
+        let (next, direction) = match pcb[cur.1 as usize][cur.0 as usize] {
+            '-' => {
+                if (cur.0 + 1, cur.1) == from {
+                    ((cur.0 - 1, cur.1), '<')
+                } else {
+                    ((cur.0 + 1, cur.1), '>')
+                }
+            }
+            '|' => {
+                if (cur.0, cur.1 + 1) == from {
+                    ((cur.0, cur.1 - 1), '^')
+                } else {
+                    ((cur.0, cur.1 + 1), 'v')
+                }
+            }
+            'F' => {
+                if (cur.0 + 1, cur.1) == from {
+                    ((cur.0, cur.1 + 1), 'v')
+                } else {
+                    ((cur.0 + 1, cur.1), '>')
+                }
+            }
+            'L' => {
+                if (cur.0 + 1, cur.1) == from {
+                    ((cur.0, cur.1 - 1), '^')
+                } else {
+                    ((cur.0 + 1, cur.1), '>')
+                }
+            }
+            'J' => {
+                if (cur.0 - 1, cur.1) == from {
+                    ((cur.0, cur.1 - 1), '^')
+                } else {
+                    ((cur.0 - 1, cur.1), '<')
+                }
+            }
+            '7' => {
+                if (cur.0, cur.1 + 1) == from {
+                    ((cur.0 - 1, cur.1), '<')
+                } else {
+                    ((cur.0, cur.1 + 1), 'v')
+                }
+            }
+            _ => panic!(
+                "we can't be there 1: {0}",
+                pcb[cur.1 as usize][cur.0 as usize]
+            ),
+        };
+        if next.0 < 0
+            || next.0 >= (pcb[0].len() as i32)
+            || next.1 < 0
+            || next.1 >= (pcb.len() as i32)
+        {
+            let mut restored = false;
+            while !restored {
+                let (rest_cur, rest_from, possible, saved_pcb) = forks.pop().unwrap();
+                if possible.len() > 0 {
+                    let mut new_possible = possible.clone();
+                    let cell = new_possible.pop().unwrap();
+                    for m in 0..pcb.len() {
+                        for n in 0..pcb[0].len() {
+                            pcb[m][n] = saved_pcb[m][n];
+                        }
+                    }
+                    pcb[rest_cur.1 as usize][rest_cur.0 as usize] = cell;
+                    deduce(pcb);
+                    from = rest_from;
+                    cur = rest_cur;
+                    forks.push((cur, from, new_possible, saved_pcb));
+                    if !has_errors(pcb) {
+                        restored = true;
+                    }
+                }
+            }
+            visited_continously = 0;
+            continous_run = false;
+        } else {
+            match (pcb[next.1 as usize][next.0 as usize], direction) {
+                ('.', _) => {
+                    let mut possible: Vec<char> =
+                        match (pcb[cur.1 as usize][cur.0 as usize], direction) {
+                            ('-', '<') => vec!['-', 'F', 'L'],
+                            ('-', '>') => vec!['-', '7', 'J'],
+                            ('|', '^') => vec!['|', '7', 'F'],
+                            ('|', 'v') => vec!['|', 'L', 'J'],
+                            ('F', '>') => vec!['-', 'J', '7'],
+                            ('F', 'v') => vec!['|', 'L', 'J'],
+                            ('L', '>') => vec!['-', 'J', '7'],
+                            ('L', '^') => vec!['|', '7', 'F'],
+                            ('J', '^') => vec!['|', '7', 'F'],
+                            ('J', '<') => vec!['-', 'L', 'F'],
+                            ('7', 'v') => vec!['|', 'L', 'J'],
+                            ('7', '<') => vec!['-', 'L', 'F'],
+                            _ => panic!("we can't be there 2"),
+                        }
+                        .into_iter()
+                        .filter(|&c| {
+                            if !is_valid_place(pcb, next, c) {
+                                return false;
+                            }
+                            let (p, size) = is_loop(&mut pcb.clone(), cur, next, c);
+                            !p || size == (loop_len as usize)
+                        })
+                        .collect();
+                    // println!(
+                    //     "cur: ({0},{1}), from: ({2},{3}), possible: {4}",
+                    //     cur.0,
+                    //     cur.1,
+                    //     from.0,
+                    //     from.1,
+                    //     possible.iter().collect::<String>()
+                    // );
+                    // println!("end\n\n");
+                    if possible.is_empty() {
+                        let mut restored = false;
+                        while !restored {
+                            let (rest_cur, rest_from, possible, saved_pcb) = forks.pop().unwrap();
+                            if possible.len() > 0 {
+                                let mut new_possible = possible.clone();
+                                let cell = new_possible.pop().unwrap();
+                                for m in 0..pcb.len() {
+                                    for n in 0..pcb[0].len() {
+                                        pcb[m][n] = saved_pcb[m][n];
+                                    }
+                                }
+                                pcb[rest_cur.1 as usize][rest_cur.0 as usize] = cell;
+                                deduce(pcb);
+                                from = rest_from;
+                                cur = rest_cur;
+                                forks.push((cur, from, new_possible, saved_pcb));
+                                if !has_errors(pcb) {
+                                    restored = true;
+                                }
+                            }
+                        }
+                        visited_continously = 0;
+                        continous_run = false;
+                    } else {
+                        let to_use = possible.pop().unwrap();
+                        forks.push((next, cur, possible, pcb.clone()));
+                        pcb[next.1 as usize][next.0 as usize] = to_use;
+                        deduce(pcb);
+                        from = cur;
+                        cur = next;
+                        visited_continously = 0;
+                        continous_run = false;
+                    }
+                    // std::fs::write("input-test2", show_pcb(pcb));
+                }
+                ('-', '>')
+                | ('-', '<')
+                | ('|', '^')
+                | ('|', 'v')
+                | ('F', '<')
+                | ('F', '^')
+                | ('L', '<')
+                | ('L', 'v')
+                | ('J', '>')
+                | ('J', 'v')
+                | ('7', '>')
+                | ('7', '^') => {
+                    from = cur;
+                    cur = next;
+                    visited_continously += 1;
+                }
+                _ => {
+                    let mut restored = false;
+                    while !restored {
+                        let (rest_cur, rest_from, possible, saved_pcb) = forks.pop().unwrap();
+                        if possible.len() > 0 {
+                            let mut new_possible = possible.clone();
+                            let cell = new_possible.pop().unwrap();
+                            for m in 0..pcb.len() {
+                                for n in 0..pcb[0].len() {
+                                    pcb[m][n] = saved_pcb[m][n];
+                                }
+                            }
+                            pcb[rest_cur.1 as usize][rest_cur.0 as usize] = cell;
+                            deduce(pcb);
+                            from = rest_from;
+                            cur = rest_cur;
+                            forks.push((cur, from, new_possible, saved_pcb));
+                            if !has_errors(pcb) {
+                                restored = true;
+                            }
+                        }
+                    }
+                    visited_continously = 0;
+                    continous_run = false;
+                }
+            }
+        }
+    }
+}
+
+fn is_exit(pcb: &Vec<Vec<char>>, (i, j): (usize, usize)) -> bool {
+    match pcb[j][i] {
+        '|' => pcb[j - 1][i] == '.' || pcb[j + 1][i] == '.',
+        '-' => pcb[j][i - 1] == '.' || pcb[j][i + 1] == '.',
+        'F' => pcb[j][i + 1] == '.' || pcb[j + 1][i] == '.',
+        '7' => pcb[j][i - 1] == '.' || pcb[j + 1][i] == '.',
+        'L' => pcb[j - 1][i] == '.' || pcb[j][i + 1] == '.',
+        'J' => pcb[j - 1][i] == '.' || pcb[j][i - 1] == '.',
+        _ => false,
+    }
+}
+
+fn is_loop(
+    pcb: &mut Vec<Vec<char>>,
+    starti32: (i32, i32),
+    pointi32: (i32, i32),
+    c: char,
+) -> (bool, usize) {
+    let start = (starti32.0 as usize, starti32.1 as usize);
+    let point = (pointi32.0 as usize, pointi32.1 as usize);
+    pcb[point.1][point.0] = c;
+    deduce(pcb);
+    let (size, end) = follow_path_to_the_end(pcb, start, point);
+    let is_l = end == start;
+
+    (is_l, size)
+}
+
+// think all pathes are really good
+fn follow_path_to_the_end(
+    pcb: &Vec<Vec<char>>,
+    start: (usize, usize),
+    point: (usize, usize),
+) -> (usize, (usize, usize)) {
+    if ['#', '.'].contains(&pcb[point.1][point.0]) {
+        return (1, start);
+    }
+    let mut prev = start.clone();
+    let mut cur = point;
+    let mut done = false;
+    let mut size: usize = 1;
+    // println!("{}\n", show_pcb(pcb));
+    while !done {
+        let next = match pcb[cur.1][cur.0] {
+            '|' => {
+                if prev == (cur.0, cur.1 - 1) {
+                    (cur.0, cur.1 + 1)
+                } else {
+                    (cur.0, cur.1 - 1)
+                }
+            }
+            '-' => {
+                if prev == (cur.0 - 1, cur.1) {
+                    (cur.0 + 1, cur.1)
+                } else {
+                    (cur.0 - 1, cur.1)
+                }
+            }
+            'F' => {
+                if prev == (cur.0 + 1, cur.1) {
+                    (cur.0, cur.1 + 1)
+                } else {
+                    (cur.0 + 1, cur.1)
+                }
+            }
+            '7' => {
+                if prev == (cur.0, cur.1 + 1) {
+                    (cur.0 - 1, cur.1)
+                } else {
+                    (cur.0, cur.1 + 1)
+                }
+            }
+            'L' => {
+                if prev == (cur.0, cur.1 - 1) {
+                    (cur.0 + 1, cur.1)
+                } else {
+                    (cur.0, cur.1 - 1)
+                }
+            }
+            'J' => {
+                if prev == (cur.0, cur.1 - 1) {
+                    (cur.0 - 1, cur.1)
+                } else {
+                    (cur.0, cur.1 - 1)
+                }
+            }
+            _ => panic!("no way!"),
+        };
+        if ['#', '.'].contains(&pcb[next.1][next.0]) || cur == start {
+            done = true;
+        } else {
+            prev = cur;
+            cur = next;
+            size += 1;
+        }
+    }
+
+    (size, cur)
+}
+
+fn get_segment(pcb: &Vec<Vec<char>>, p: (usize, usize)) -> ((usize, usize), (usize, usize), usize) {
+    let (p1, p2) = match pcb[p.1][p.0] {
+        '|' => ((p.0, p.1 - 1), (p.0, p.1 + 1)),
+        '-' => ((p.0 - 1, p.1), (p.0 + 1, p.1)),
+        'F' => ((p.0 + 1, p.1), (p.0, p.1 + 1)),
+        '7' => ((p.0 - 1, p.1), (p.0, p.1 + 1)),
+        'L' => ((p.0, p.1 - 1), (p.0 + 1, p.1)),
+        'J' => ((p.0, p.1 - 1), (p.0 - 1, p.1)),
+        _ => panic!("not a path!"),
+    };
+    let (size1, p_end_1) = follow_path_to_the_end(pcb, p, p1);
+    let (size2, p_end_2) = follow_path_to_the_end(pcb, p, p2);
+
+    (
+        p_end_1,
+        p_end_2,
+        if p == p_end_1 && p == p_end_2 {
+            size1
+        } else {
+            size1 + size2
+        },
+    )
+}
+
+fn all_segments(pcb: &Vec<Vec<char>>) -> Vec<((usize, usize), (usize, usize), usize)> {
+    let mut found: HashSet<(usize, usize)> = HashSet::new();
+    let mut segments: Vec<((usize, usize), (usize, usize), usize)> = Vec::new();
+    for j in 0..pcb.len() {
+        for i in 0..pcb[j].len() {
+            if !found.contains(&(i, j)) && is_exit(pcb, (i, j)) {
+                let (start, end, s_size) = get_segment(pcb, (i, j));
+                segments.push((start, end, s_size));
+                found.insert(start);
+                found.insert(end);
+            }
+        }
+    }
+
+    segments
+}
+
+// fn possible_connections(
+//     pcb: &Vec<Vec<char>>,
+//     segments: Vec<((usize, usize), (usize, usize))>,
+// ) -> HashMap<(usize, usize), HashSet<(usize, usize)>> {
+//     let segments_starts: Vec<(usize, usize)> =
+//         segments.iter().flat_map(|&(p1, p2)| [p1, p2]).collect();
+//     let mut conns = HashMap::new();
+//
+//     for p in segments_starts {
+//         let start_point =
+//     }
+//
+//     conns
+// }
+
+fn show_pcb(pcb: &Vec<Vec<char>>) -> String {
+    pcb.into_iter()
+        .map(|cs| cs.iter().collect::<String>())
+        .collect::<Vec<String>>()
+        .join("\n")
+}
+
+fn part1(pcb: Vec<Vec<char>>) -> i64 {
+    let mut pcb_c = pcb.clone();
+    deduce(&mut pcb_c);
+    println!("{0}\n", show_pcb(&pcb_c));
+    println!("{0:#?}", get_segment(&pcb_c, (0, 0)));
+    time_to_print(&pcb_c)
+}
+
+fn part2(pcb: Vec<Vec<char>>) -> i64 {
+    let mut pcb_c = pcb.clone();
+    deduce(&mut pcb_c);
+
+    let mut segs = all_segments(&pcb_c);
+    let mut ordered_segments: Vec<((usize, usize), (usize, usize), usize)> = Vec::new();
+    let mut pivot: (usize, usize) = (0, 0);
+
+    while segs.len() > 0 {
+        let closest_segment = segs
+            .iter()
+            .min_by_key(|&&s| {
+                let x1 = s.0 .0 as i64;
+                let y1 = s.1 .1 as i64;
+                let x2 = pivot.0 as i64;
+                let y2 = pivot.1 as i64;
+                (x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2)
+            })
+            .unwrap()
+            .clone();
+        ordered_segments.push(closest_segment.clone());
+        segs = segs.into_iter().filter(|&s| s != closest_segment).collect();
+        pivot = closest_segment.1;
+    }
+
+    println!(
+        "{0}",
+        ordered_segments
+            .iter()
+            .map(|((i, j), (k, l), x)| format!("({0}, {1}) <-{2}-> ({3}, {4})", i, j, x, k, l))
+            .collect::<Vec<String>>()
+            .join("\n")
+    );
+
+    build_single_loop(&mut pcb_c);
+    println!("{0}\n", show_pcb(&pcb_c));
+    time_to_print(&pcb_c)
+}
+
+fn print_result<T: Display, U: Display>(x: (T, U)) {
+    println!("{0} - {1}", x.0, x.1);
+}
+
+fn main() {
+    print_result(
+        path::absolute(
+            env::args()
+                .nth(1)
+                .unwrap_or_else(|| String::from("./input")),
+        )
+        .map(|input_path| read_pcb(input_path))
+        .map(|pcb| (part1(pcb.clone()), part2(pcb)))
+        .unwrap(),
+    );
+}
